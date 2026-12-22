@@ -77,20 +77,31 @@ and app features later. See [docs/PLATFORM.md](docs/PLATFORM.md).
 
 ## Stack and conventions
 
-- Python 3.12, `uv`, Pydantic v2, `httpx`, `docker` SDK, SQLite, asyncio.
+- Python 3.12+, `uv` workspace, Pydantic v2, `httpx`, PyYAML, SQLite. Docker
+  through the `docker` CLI with argument lists (no shell, no Docker SDK).
 - Type hints everywhere; `ruff` for format and lint; `pytest`. Integration
   tests that need Docker carry `@pytest.mark.docker` and are opt-in.
 - The LLM client speaks the OpenAI-compatible chat API (Ollama,
   `llama-server`). The optional Claude backend uses the official `anthropic`
   SDK.
 
-## Commands (once phase 1 exists)
+## Layout
+
+- `packages/agentkit/`: shared code (email, durations, env files, logging).
+- `agents/deploy/src/autodeploy_agent/`: the deploy agent. `deployer.py` is
+  the deploy and rollback flow; `policy.py` the rules; `compose_file.py` and
+  `env_file.py` the only file editors.
+- `agents/deploy/tests/fakes.py`: fake Docker, registry, email and clock.
+- `agents/deploy/deploy/`: systemd unit, example config and secrets.
+
+## Commands
 
 ```bash
 uv sync                                  # install
-uv run pytest                            # unit tests
-uv run pytest -m docker                  # integration tests (needs Docker)
+uv run pytest                            # unit tests (fakes only)
+uv run pytest -m docker                  # end-to-end test with real Docker (throwaway
+                                         # registry and compose project, cleaned up)
 uv run ruff check . && uv run ruff format --check .
-uv run autodeploy-agent check --dry-run --config deploy/config.example.yaml
-uv run autodeploy-agent eval --model <name>
+uv run autodeploy-agent --config agents/deploy/deploy/config.example.yaml validate
+uv build --all-packages                  # wheels for the server install
 ```

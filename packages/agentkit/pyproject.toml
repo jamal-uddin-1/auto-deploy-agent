@@ -1,0 +1,10 @@
+[project]
+name = "agentkit"
+version = "0.1.0"
+description = "Shared building blocks for agents on the local AI platform"
+requires-python = ">=3.12"
+dependencies = []
+
+[build-system]
+requires = ["uv_build>=0.9.0,<0.15"]
+build-backend = "uv_build"

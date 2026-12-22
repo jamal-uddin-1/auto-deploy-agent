@@ -16,7 +16,7 @@ Two tracks run side by side:
 
 | # | Decision | Status | Choice |
 | --- | --- | --- | --- |
-| D1 | Language | **Decided** | Python 3.12, `uv`, Pydantic, `docker` SDK, `httpx` |
+| D1 | Language | **Decided** | Python 3.12+, `uv`, Pydantic, `httpx`, the `docker` CLI |
 | D2 | LLM runtime | Proposed | Ollama (llama.cpp server as the alternative) |
 | D3 | What "repository" means | Proposed | Phase 1–3: container registries. Phase 4: git repos (new commit → pull → `compose up`) |
 | D4 | Notifications | **Decided** | Email over SMTP (plus the journal) |
@@ -39,23 +39,23 @@ Two tracks run side by side:
 Goal: a Python service that does exactly what `autodeploy-agent.sh` does, for
 many targets, driven by `config.yaml`.
 
-Set up the monorepo layout from the start: generic pieces (email notifier,
-SQLite audit helpers, config loading) go in `packages/agentkit`. The rest goes
-in `agents/deploy`.
-
-- Config loading and validation; secrets from the env file.
-- Registry watcher (token auth, tag list, semver pick, digest).
-- Compose and env file editor (only the image tag and the version var), with
-  backups.
-- Executor: pull, up, health wait, rollback, failed-versions, image pruning.
-- Policy with the fallback rules plus `deny_windows`.
-- SQLite state; `status`, `check --dry-run`, `clear-failed`, `pause`/`resume`.
-- Email (SMTP) on rollback, failure and critical events; `notify-test` command.
-- systemd service (long-running) with hardening.
-- Tests: unit tests for the file edits (same cases as the sed logic,
-  including quoted images and a missing newline at EOF), a fake registry, a
-  fake docker; one integration test against a throwaway compose project with
-  a real Docker daemon (opt-in marker).
+- [x] Monorepo: generic pieces (email, durations, env files, logging) in
+      `packages/agentkit`; the rest in `agents/deploy`.
+- [x] Config loading and validation; secrets from the env file.
+- [x] Registry watcher (token auth, pagination, semver pick, digest).
+- [x] Compose and env file editor (only the service's image tag and the
+      version var), atomic writes, private backups.
+- [x] Executor: pull, up, health wait, rollback, failed versions, image pruning.
+- [x] Policy: allowed bumps (major held for approval), deny windows, pause.
+- [x] SQLite state; `status`, `check [--dry-run]`, `approve`, `clear-failed`,
+      `pause`/`resume`, `validate`.
+- [x] Email (SMTP) on rollback, failed rollback, hold, registry outage and
+      recovery; rate limit; `notify-test`.
+- [x] systemd service (long-running) with hardening.
+- [x] Tests: 98 unit tests with fakes, and one end-to-end test against real
+      Docker (local registry, deploy, rollback, prune).
+- [ ] Run on a test VM, with real GHCR and real email, side by side with
+      the old timer stopped.
 
 **Done when:** on a test VM it deploys, rolls back a broken image, and prunes,
 with the same logs as the script; `--dry-run` matches the script's output.

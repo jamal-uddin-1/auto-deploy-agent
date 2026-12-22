@@ -1,0 +1,51 @@
+# autodeploy-agent config. Copy to /etc/autodeploy-agent/config.yaml.
+# No secrets here: they go in /etc/autodeploy-agent/secrets.env (see secrets.env.example).
+# Check it with: autodeploy-agent --config /etc/autodeploy-agent/config.yaml validate
+
+agent:
+  poll_interval: 5m
+  state_dir: /var/lib/autodeploy-agent
+  # Deny windows use this time zone. Default: the machine's time zone.
+  # timezone: Europe/London
+  secrets_file: /etc/autodeploy-agent/secrets.env
+  # Email after this many failed registry checks in a row
+  registry_alert_after: 3
+
+# Logins, by registry host. The values are names of variables in secrets.env.
+registries:
+  ghcr.io:
+    user_env: GHCR_USER
+    token_env: GHCR_TOKEN
+
+notify:
+  email:
+    smtp_host: smtp.example.com
+    smtp_port: 587            # 587 with starttls, 465 with tls
+    security: starttls        # starttls | tls | none
+    username_env: SMTP_USER
+    password_env: SMTP_PASSWORD
+    from: autodeploy-agent@example.com
+    to:
+      - ops@example.com
+  on_success: false           # true: also email after each successful deploy
+  rate_limit: 15m             # at most one email per target, event and version in this time
+
+targets:
+  - name: my-api
+    source:
+      type: registry
+      image: ghcr.io/example-org/my-api    # no tag
+      tags: semver                          # deploys plain x.y.z tags only
+    deploy:
+      compose_dir: /srv/my-api
+      # compose_file: /srv/my-api/docker-compose.yaml   # found in compose_dir if left out
+      service: api
+      # env_file: /srv/my-api/.env                      # default: compose_dir/.env
+      version_var: APP_VERSION                          # null: don't touch the env file
+    policy:
+      allow_bumps: [patch, minor]   # major updates wait for 'autodeploy-agent approve'
+      deny_windows:                 # no deploys or restarts inside these
+        - "2027-01-10..2027-01-24"  # for example an exam period
+        # - "Mon-Fri 08:00-17:00"
+      health_timeout: 180s
+      keep_images: 5                # image versions kept on the machine, the running one included

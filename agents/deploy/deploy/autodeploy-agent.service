@@ -1,0 +1,35 @@
+[Unit]
+Description=autodeploy-agent: deploy new container image versions
+Documentation=https://github.com/jamal-uddin-1/auto-deploy-agent
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+
+[Service]
+Type=simple
+ExecStart=/opt/autodeploy-agent/bin/autodeploy-agent --config /etc/autodeploy-agent/config.yaml run
+# docker login stores the registry login here, not in /root/.docker
+Environment=DOCKER_CONFIG=/var/lib/autodeploy-agent/docker
+Restart=on-failure
+RestartSec=30
+# A deploy can take minutes (container stop grace period, then the health
+# check). On stop, the agent finishes or rolls back the current deploy first.
+TimeoutStopSec=15min
+KillMode=mixed
+
+# Hardening. The agent can only write its state folder, the Docker socket,
+# and the folders listed in ReadWritePaths.
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+StateDirectory=autodeploy-agent
+StateDirectoryMode=0700
+# Add every compose_dir from config.yaml, separated by spaces
+ReadWritePaths=/run/docker.sock /srv/my-api
+
+[Install]
+WantedBy=multi-user.target

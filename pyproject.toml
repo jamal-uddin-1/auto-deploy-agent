@@ -1,0 +1,36 @@
+[project]
+name = "local-ai-platform"
+version = "0.0.0"
+description = "Workspace root: agentkit and the agents built on it"
+requires-python = ">=3.12"
+dependencies = ["agentkit", "autodeploy-agent"]
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["packages/*", "agents/*"]
+
+[tool.uv.sources]
+agentkit = { workspace = true }
+autodeploy-agent = { workspace = true }
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.8"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.pytest.ini_options]
+testpaths = ["packages/agentkit/tests", "agents/deploy/tests"]
+addopts = "--import-mode=importlib -m 'not docker'"
+pythonpath = ["agents/deploy/tests"]
+markers = ["docker: needs a running Docker daemon (opt-in: pytest -m docker)"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["agentkit", "autodeploy_agent"]
+known-local-folder = ["fakes"]

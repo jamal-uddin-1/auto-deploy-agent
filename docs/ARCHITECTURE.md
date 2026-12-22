@@ -80,10 +80,13 @@ flowchart LR
 
 ### 2.2 Orchestrator
 
-- Long-running asyncio process (`systemd` service, `Type=notify`).
-- Runs at most one deploy per target at a time (per-target lock). Targets on
-  different compose projects may deploy in parallel. Set
-  `max_parallel_deploys` to limit this.
+- Long-running process (`systemd` service, `Type=simple`). Phase 1 is a
+  plain loop: every `poll_interval` it checks each target in turn, so there
+  is never more than one deploy at a time. An instance lock in `state_dir`
+  stops a second copy (`run` or `check`) from running at the same time.
+  Moving to asyncio, with parallel deploys across compose projects, waits
+  until webhooks and LLM calls need it.
+- On SIGTERM it finishes (or rolls back) the deploy in progress, then exits.
 - For each event: gathers context, runs the agent loop, enforces the decision
   through policy, records everything.
 - Applies deferred decisions when their time comes (`defer_until`).
@@ -164,10 +167,24 @@ many targets:
 6. On success: record the digest, start the soak monitor, prune old images
    (keep `keep_images`).
 
-The executor uses the Docker Engine API through the Docker SDK, and runs
-`docker compose` as a subprocess for compose operations. It never
-interpolates model output into a command. Its arguments come from config and
-from validated version strings (`^\d+\.\d+\.\d+$` or the tag scheme's regex).
+The executor runs the `docker` and `docker compose` CLI as subprocesses with
+fixed argument lists, never through a shell (`executor` in this document is
+`deployer.py` plus `docker.py` in the code). It never interpolates model
+output into a command. Its arguments come from config and from validated
+version strings (`^\d+\.\d+\.\d+$`, and Docker's tag grammar before any write).
+
+Built in phase 1, beyond the bash script:
+
+- The `image:` line is found inside the configured service's block, and the
+  edited file is parsed as YAML to check the result. Variables (`${...}`),
+  digest-pinned images and a second `image:` line are refused rather than
+  guessed at.
+- Files are replaced atomically (temp file and rename), keeping owner and mode.
+- Old images are also pruned after a rollback, and when the newest version
+  is a known failure. The script only pruned when fully up to date, so a
+  failed image stayed on disk.
+- `failed-versions` from the bash script is imported into SQLite on first
+  start (single-target configs).
 
 ### 2.6 Health and soak monitor
 
@@ -335,7 +352,8 @@ an optional API key).
 agent:
   poll_interval: 5m
   state_dir: /var/lib/autodeploy-agent
-  max_parallel_deploys: 1
+  timezone: Europe/London     # for deny windows; default: the machine's
+  secrets_file: /etc/autodeploy-agent/secrets.env
 
 llm:
   backend: ollama            # ollama | llamacpp | gateway | anthropic | none
@@ -349,26 +367,26 @@ notify:
   email:
     smtp_host: smtp.example.com
     smtp_port: 587           # 587 STARTTLS, 465 TLS
+    security: starttls       # starttls | tls | none
     username_env: SMTP_USER
     password_env: SMTP_PASSWORD
     from: autodeploy-agent@example.com
     to: [ops@example.com]
   on_success: false
-  digest: null               # or "08:00"
+  rate_limit: 15m
+  digest: null               # or "08:00" (later phase)
 
-registries:
-  ghcr:
-    host: ghcr.io
-    user_env: GHCR_USER
+registries:                  # keyed by registry host
+  ghcr.io:
+    user_env: GHCR_USER      # names of variables in secrets.env
     token_env: GHCR_TOKEN
 
 targets:
   - name: my-api
     source:
       type: registry
-      registry: ghcr
       image: ghcr.io/example-org/my-api
-      tags: semver           # semver | digest:<tag> | regex:<pattern>
+      tags: semver           # semver now; digest:<tag> | regex:<pattern> later
     deploy:
       compose_file: /srv/my-api/docker-compose.yaml
       service: api
@@ -379,7 +397,7 @@ targets:
       deny_windows:
         - "2027-01-10..2027-01-24"   # exam period
       health_timeout: 180s
-      soak: 10m
+      soak: 10m              # phase 3
       keep_images: 5
 ```
 
