@@ -1,0 +1,12 @@
+[Unit]
+Description=Autodeploy agent: deploy the newest app image
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/autodeploy-agent.env
+ExecStart=/usr/local/bin/autodeploy-agent
+# Stopping the old container can take 110 s, then up to 180 s for the health check
+TimeoutStartSec=15min

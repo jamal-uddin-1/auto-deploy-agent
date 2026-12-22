@@ -1,0 +1,19 @@
+# Secrets: only *.example files are committed
+.env
+*.env
+!*.env.example
+secrets.env
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+dist/
+build/
+*.egg-info/
+
+# Local agent state
+state/
+*.db
